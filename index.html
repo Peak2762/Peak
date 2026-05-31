@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Peak — Performance Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg:#0a0a0f;
+  --surface:#13131a;
+  --surface2:#1c1c26;
+  --surface3:#252533;
+  --border:rgba(255,255,255,0.08);
+  --border2:rgba(255,255,255,0.15);
+  --text:#f0f0ff;
+  --text2:#9090aa;
+  --text3:#5a5a70;
+  --purple:#7c6fff;
+  --purple-dark:#5a4fd4;
+  --purple-glow:rgba(124,111,255,0.25);
+  --green:#00e5a0;
+  --green-dim:rgba(0,229,160,0.15);
+  --amber:#ffb830;
+  --amber-dim:rgba(255,184,48,0.15);
+  --red:#ff4d6a;
+  --red-dim:rgba(255,77,106,0.15);
+  --blue:#4db8ff;
+  --blue-dim:rgba(77,184,255,0.15);
+  --radius:10px;
+  --radius-lg:16px;
+  --radius-xl:20px;
+}
+
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding-bottom:90px;font-size:15px}
+
+/* HEADER */
+.header{padding:1.25rem 1.25rem 0;background:var(--bg);position:sticky;top:0;z-index:20;border-bottom:0.5px solid var(--border)}
+.header-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem}
+.logo{font-size:22px;font-weight:700;background:linear-gradient(135deg,var(--purple),var(--blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-0.5px}
+.date-pill{background:var(--surface2);border:0.5px solid var(--border);border-radius:20px;padding:5px 12px;font-size:12px;color:var(--text2)}
+
+/* NAV */
+.nav{display:flex;gap:0;overflow-x:auto;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav-btn{flex:1;min-width:60px;padding:10px 8px;border:none;background:transparent;cursor:pointer;font-size:12px;color:var(--text3);font-family:inherit;border-bottom:2px solid transparent;transition:all 0.2s;white-space:nowrap}
+.nav-btn.active{color:var(--purple);border-bottom-color:var(--purple);font-weight:600}
+
+/* CONTENT */
+.content{max-width:680px;margin:0 auto;padding:1.25rem 1rem}
+.section{display:none}
+.section.active{display:block}
+
+/* CARDS */
+.card{background:var(--surface);border:0.5px solid var(--border);border-radius:var(--radius-lg);padding:1.25rem;margin-bottom:14px;position:relative;overflow:hidden}
+.card-title{font-size:14px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:1rem}
+.card-accent{border-color:var(--purple);box-shadow:0 0 30px var(--purple-glow)}
+
+/* METRIC GRID */
+.metric-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.metric-card{background:var(--surface);border:0.5px solid var(--border);border-radius:var(--radius);padding:1rem;text-align:center}
+.metric-label{font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px}
+.metric-val{font-size:22px;font-weight:700}
+.metric-val.purple{color:var(--purple)}
+.metric-val.green{color:var(--green)}
+.metric-val.amber{color:var(--amber)}
+.metric-val.red{color:var(--red)}
+
+/* PERFORMANCE SCORE */
+.score-wrap{display:flex;align-items:center;gap:1.5rem;padding:0.5rem 0}
+.score-ring{position:relative;width:90px;height:90px;flex-shrink:0}
+.score-ring canvas{position:absolute;top:0;left:0}
+.score-num{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:24px;font-weight:700;color:var(--text)}
+.score-details{flex:1}
+.score-title{font-size:18px;font-weight:700;margin-bottom:4px}
+.score-sub{font-size:13px;color:var(--text2);line-height:1.5}
+
+/* RECOVERY DEBT */
+.debt-bar-wrap{margin:1rem 0}
+.debt-bar-labels{display:flex;justify-content:space-between;font-size:12px;color:var(--text2);margin-bottom:8px}
+.debt-bar-bg{height:14px;background:var(--surface3);border-radius:7px;overflow:hidden}
+.debt-bar-fill{height:100%;border-radius:7px;transition:width 0.5s,background 0.3s}
+.debt-zones{display:flex;gap:8px;margin-top:8px}
+.zone-badge{padding:4px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.zone-green{background:var(--green-dim);color:var(--green)}
+.zone-amber{background:var(--amber-dim);color:var(--amber)}
+.zone-red{background:var(--red-dim);color:var(--red)}
+
+/* HABITS */
+.habit-item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:0.5px solid var(--border)}
+.habit-item:last-child{border-bottom:none}
+.check-btn{width:30px;height:30px;border-radius:50%;border:2px solid var(--border2);background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all 0.2s;color:var(--bg);font-size:14px;font-weight:700}
+.check-btn.done{background:var(--green);border-color:var(--green)}
+.habit-info{flex:1;min-width:0}
+.habit-name{font-size:14px;font-weight:500}
+.habit-name.done{color:var(--text3);text-decoration:line-through}
+.habit-meta{font-size:12px;color:var(--text3);margin-top:2px}
+.streak-badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--amber-dim);color:var(--amber);white-space:nowrap}
+.streak-badge.hot{background:var(--red-dim);color:var(--red)}
+.icon-btn{background:transparent;border:none;cursor:pointer;color:var(--text3);font-size:20px;padding:4px;line-height:1;transition:color 0.15s}
+.icon-btn:hover{color:var(--red)}
+
+/* INPUTS */
+.add-row{display:flex;gap:8px;margin-top:14px}
+input[type=text],input[type=time],input[type=date],select{padding:9px 14px;border:0.5px solid var(--border2);border-radius:var(--radius);background:var(--surface2);color:var(--text);font-family:inherit;font-size:14px;outline:none;transition:border-color 0.2s}
+input[type=text]:focus,input[type=time]:focus,input[type=date]:focus,select:focus{border-color:var(--purple)}
+input[type=text]{flex:1}
+select{flex:1;cursor:pointer}
+option{background:var(--surface2)}
+
+.btn{padding:9px 18px;border:0.5px solid var(--border2);border-radius:var(--radius);background:transparent;color:var(--text);cursor:pointer;font-family:inherit;font-size:14px;font-weight:500;transition:all 0.2s;white-space:nowrap}
+.btn:hover{background:var(--surface3);border-color:var(--purple)}
+.btn-primary{background:var(--purple);border-color:var(--purple);color:white}
+.btn-primary:hover{background:var(--purple-dark);border-color:var(--purple-dark)}
+.btn-full{width:100%;margin-top:12px;padding:12px}
+
+/* SLEEP */
+.sleep-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:1rem}
+.input-wrap{display:flex;flex-direction:column;gap:6px}
+.input-label{font-size:12px;color:var(--text2);font-weight:500}
+input[type=time]{width:100%}
+
+.bar-wrap{margin:1rem 0}
+.bar-labels{display:flex;justify-content:space-between;font-size:12px;color:var(--text2);margin-bottom:8px}
+.bar-bg{height:10px;background:var(--surface3);border-radius:5px;overflow:hidden}
+.bar-fill{height:100%;border-radius:5px;background:var(--green);transition:width 0.4s,background 0.3s}
+.bar-fill.warn{background:var(--amber)}
+.bar-fill.bad{background:var(--red)}
+
+.rating-row{display:flex;gap:8px;margin:10px 0}
+.rating-btn{flex:1;padding:8px 4px;border:0.5px solid var(--border2);border-radius:var(--radius);background:transparent;cursor:pointer;font-size:12px;color:var(--text2);font-family:inherit;font-weight:500;transition:all 0.2s}
+.rating-btn.selected{border-color:var(--green);color:var(--green);background:var(--green-dim)}
+
+.sleep-log-item{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:0.5px solid var(--border);font-size:13px}
+.sleep-log-item:last-child{border-bottom:none}
+.sleep-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:8px}
+
+/* TASKS */
+.task-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:0.5px solid var(--border)}
+.task-item:last-child{border-bottom:none}
+.task-check{width:22px;height:22px;border-radius:5px;border:1.5px solid var(--border2);background:transparent;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--bg);font-weight:700;transition:all 0.2s}
+.task-check.done{background:var(--blue);border-color:var(--blue)}
+.task-text{flex:1;font-size:14px}
+.task-text.done{text-decoration:line-through;color:var(--text3)}
+.task-time{font-size:12px;color:var(--text3)}
+.planner-add{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.time-input{width:95px}
+
+/* GAME/EXAM MODE */
+.event-card{background:linear-gradient(135deg,var(--surface2),var(--surface3));border:0.5px solid var(--purple);border-radius:var(--radius-lg);padding:1.25rem;margin-bottom:14px}
+.event-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1rem}
+.event-name{font-size:17px;font-weight:700}
+.event-type-badge{font-size:11px;font-weight:600;padding:3px 10px;border-radius:10px}
+.badge-exam{background:var(--blue-dim);color:var(--blue)}
+.badge-game{background:var(--green-dim);color:var(--green)}
+.countdown{font-size:36px;font-weight:800;color:var(--purple);line-height:1}
+.countdown-label{font-size:12px;color:var(--text2);margin-top:2px}
+.prep-steps{margin-top:1rem}
+.prep-step{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:0.5px solid var(--border);font-size:13px}
+.prep-step:last-child{border-bottom:none}
+.step-day{font-weight:700;color:var(--purple);min-width:50px;flex-shrink:0}
+.step-text{color:var(--text2);line-height:1.4}
+
+/* PEAK DAY FORMULA */
+.formula-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:0.5px solid var(--border)}
+.formula-row:last-child{border-bottom:none}
+.formula-icon{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.formula-info{flex:1}
+.formula-label{font-size:13px;font-weight:600;margin-bottom:2px}
+.formula-val{font-size:12px;color:var(--text2)}
+.formula-impact{font-size:12px;font-weight:600;padding:2px 8px;border-radius:8px}
+
+/* 1% REPORT */
+.report-card{background:linear-gradient(135deg,rgba(124,111,255,0.1),rgba(77,184,255,0.1));border:0.5px solid var(--purple);border-radius:var(--radius-lg);padding:1.25rem;margin-bottom:14px}
+.report-week{font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px}
+.report-insight{font-size:16px;font-weight:600;line-height:1.4;margin-bottom:12px}
+.report-detail{font-size:13px;color:var(--text2);line-height:1.6}
+.report-impact{display:inline-block;margin-top:10px;font-size:12px;font-weight:700;color:var(--purple);background:var(--purple-glow);padding:4px 12px;border-radius:10px}
+
+/* CHART */
+.chart-wrap{position:relative;height:180px;margin:0.5rem 0}
+
+/* EMPTY */
+.empty{font-size:13px;color:var(--text3);padding:20px 0;text-align:center}
+
+/* DIVIDER */
+.divider{height:0.5px;background:var(--border);margin:1rem 0}
+
+/* GLOW EFFECTS */
+.glow-green{box-shadow:0 0 20px rgba(0,229,160,0.15)}
+.glow-red{box-shadow:0 0 20px rgba(255,77,106,0.15)}
+.glow-amber{box-shadow:0 0 20px rgba(255,184,48,0.15)}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <span class="logo">⚡ Peak</span>
+    <span class="date-pill" id="date-label"></span>
+  </div>
+  <nav class="nav">
+    <button class="nav-btn active" onclick="showTab('home',this)">Home</button>
+    <button class="nav-btn" onclick="showTab('habits',this)">Habits</button>
+    <button class="nav-btn" onclick="showTab('sleep',this)">Sleep</button>
+    <button class="nav-btn" onclick="showTab('planner',this)">Planner</button>
+    <button class="nav-btn" onclick="showTab('events',this)">Events</button>
+    <button class="nav-btn" onclick="showTab('stats',this)">Stats</button>
+  </nav>
+</div>
+
+<div class="content">
+
+  <!-- HOME -->
+  <div id="home" class="section active">
+    <div class="card card-accent" style="margin-bottom:14px">
+      <div class="score-wrap">
+        <div class="score-ring">
+          <canvas id="score-ring-canvas" width="90" height="90"></canvas>
+          <span class="score-num" id="score-num">—</span>
+        </div>
+        <div class="score-details">
+          <div class="score-title" id="score-title">Performance Score</div>
+          <div class="score-sub" id="score-sub">Log your habits and sleep to calculate your daily performance score.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="metric-grid">
+      <div class="metric-card">
+        <div class="metric-label">Recovery</div>
+        <div class="metric-val purple" id="home-recovery">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Habits</div>
+        <div class="metric-val green" id="home-habits">0/0</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Sleep</div>
+        <div class="metric-val amber" id="home-sleep">—</div>
+      </div>
+    </div>
+
+    <!-- RECOVERY DEBT -->
+    <div class="card">
+      <div class="card-title">Recovery Debt</div>
+      <div class="debt-bar-wrap">
+        <div class="debt-bar-labels">
+          <span id="debt-label">No data yet</span>
+          <span id="debt-pct">—</span>
+        </div>
+        <div class="debt-bar-bg">
+          <div class="debt-bar-fill" id="debt-bar" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="debt-zones">
+        <span class="zone-badge zone-green">0–30 Ready</span>
+        <span class="zone-badge zone-amber">31–60 Caution</span>
+        <span class="zone-badge zone-red">61+ Overloaded</span>
+      </div>
+      <div style="font-size:13px;color:var(--text2);margin-top:12px;line-height:1.6" id="debt-advice">Log your sleep and habits daily to track your recovery debt.</div>
+    </div>
+
+    <!-- NEXT EVENT COUNTDOWN -->
+    <div id="home-event-wrap"></div>
+
+    <!-- QUICK ACTIONS -->
+    <div class="card">
+      <div class="card-title">Quick actions</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" onclick="showTab('habits',document.querySelectorAll('.nav-btn')[1])">+ Log habit</button>
+        <button class="btn" onclick="showTab('sleep',document.querySelectorAll('.nav-btn')[2])">+ Log sleep</button>
+        <button class="btn" onclick="showTab('events',document.querySelectorAll('.nav-btn')[4])">+ Add event</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HABITS -->
+  <div id="habits" class="section">
+    <div class="metric-grid">
+      <div class="metric-card">
+        <div class="metric-label">Today</div>
+        <div class="metric-val green" id="done-count">0/3</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Best streak</div>
+        <div class="metric-val amber" id="best-streak">0d</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Completion</div>
+        <div class="metric-val purple" id="completion-pct">0%</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Today's habits</div>
+      <div id="habit-list"></div>
+      <div class="add-row">
+        <input type="text" id="new-habit" placeholder="New habit..." />
+        <select id="habit-category">
+          <option value="study">📚 Study</option>
+          <option value="training">🏃 Training</option>
+          <option value="health">💧 Health</option>
+          <option value="mindset">🧠 Mindset</option>
+        </select>
+        <button class="btn btn-primary" onclick="addHabit()">Add</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLEEP -->
+  <div id="sleep" class="section">
+    <div class="metric-grid">
+      <div class="metric-card">
+        <div class="metric-label">Last night</div>
+        <div class="metric-val green" id="last-sleep">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Weekly avg</div>
+        <div class="metric-val purple" id="avg-sleep">—</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Sleep score</div>
+        <div class="metric-val amber" id="sleep-score">—</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Log sleep</div>
+      <div class="sleep-grid">
+        <div class="input-wrap">
+          <label class="input-label">Bedtime</label>
+          <input type="time" id="bedtime" value="23:00"/>
+        </div>
+        <div class="input-wrap">
+          <label class="input-label">Wake up</label>
+          <input type="time" id="waketime" value="07:00"/>
+        </div>
+      </div>
+      <div class="bar-wrap">
+        <div class="bar-labels"><span>Duration</span><span id="duration-label">8h 00m</span></div>
+        <div class="bar-bg"><div class="bar-fill" id="sleep-bar" style="width:100%"></div></div>
+      </div>
+      <div class="input-label" style="margin-bottom:8px">How did you feel?</div>
+      <div class="rating-row">
+        <button class="rating-btn" onclick="setRating(this,1)">Poor</button>
+        <button class="rating-btn" onclick="setRating(this,2)">Okay</button>
+        <button class="rating-btn selected" onclick="setRating(this,3)">Good</button>
+        <button class="rating-btn" onclick="setRating(this,4)">Great</button>
+      </div>
+      <button class="btn btn-primary btn-full" onclick="logSleep()">Log sleep</button>
+    </div>
+    <div class="card">
+      <div class="card-title">History</div>
+      <div id="sleep-history"><div class="empty">No sleep logged yet</div></div>
+    </div>
+  </div>
+
+  <!-- PLANNER -->
+  <div id="planner" class="section">
+    <div class="card">
+      <div class="card-title">Today's tasks</div>
+      <div id="task-list"><div class="empty">No tasks yet</div></div>
+      <div class="planner-add">
+        <input type="text" id="new-task" placeholder="Add a task..."/>
+        <input type="time" id="task-time" value="09:00" class="time-input"/>
+        <button class="btn btn-primary" onclick="addTask()">Add</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EVENTS (EXAM/GAME MODE) -->
+  <div id="events" class="section">
+    <div class="card">
+      <div class="card-title">Add event</div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="input-wrap">
+          <label class="input-label">Event name</label>
+          <input type="text" id="event-name" placeholder="e.g. Maths exam, Basketball final..."/>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="input-wrap">
+            <label class="input-label">Type</label>
+            <select id="event-type">
+              <option value="exam">📝 Exam</option>
+              <option value="game">🏆 Game</option>
+              <option value="training">🏃 Training</option>
+              <option value="other">📅 Other</option>
+            </select>
+          </div>
+          <div class="input-wrap">
+            <label class="input-label">Date</label>
+            <input type="date" id="event-date"/>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-full" onclick="addEvent()">Add event</button>
+      </div>
+    </div>
+    <div id="event-list"></div>
+  </div>
+
+  <!-- STATS -->
+  <div id="stats" class="section">
+    <!-- 1% REPORT -->
+    <div id="report-wrap"></div>
+
+    <!-- PEAK DAY FORMULA -->
+    <div class="card">
+      <div class="card-title">Peak Day Formula</div>
+      <div id="peak-formula"><div class="empty">Log at least 3 days of habits and sleep to unlock your peak formula.</div></div>
+    </div>
+
+    <!-- CHARTS -->
+    <div class="card">
+      <div class="card-title">Daily completion — last 7 days</div>
+      <div class="chart-wrap"><canvas id="completion-chart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Habit streaks</div>
+      <div class="chart-wrap"><canvas id="streak-chart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Sleep — last 7 nights</div>
+      <div class="chart-wrap"><canvas id="sleep-chart"></canvas></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const CAT_ICONS = {study:'📚',training:'🏃',health:'💧',mindset:'🧠'};
+const CAT_COLORS = {study:'var(--blue)',training:'var(--green)',health:'var(--purple)',mindset:'var(--amber)'};
+
+let habits = [
+  {name:'Morning workout',done:false,streak:0,category:'training'},
+  {name:'Review notes / study',done:false,streak:0,category:'study'},
+  {name:'Drink 8 glasses of water',done:false,streak:0,category:'health'},
+];
+let sleepLogs = [];
+let tasks = [];
+let events = [];
+let selectedRating = 3;
+let completionHistory = Array(7).fill(null);
+let charts = {};
+
+function init(){
+  const now = new Date();
+  document.getElementById('date-label').textContent = now.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});
+  const today = now.toISOString().split('T')[0];
+  document.getElementById('event-date').min = today;
+  document.getElementById('event-date').value = '';
+  renderHabits();
+  renderSleepHistory();
+  renderTasks();
+  renderEvents();
+  updateSleepBar();
+  updateHomeScore();
+}
+
+function showTab(tab,btn){
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById(tab).classList.add('active');
+  btn.classList.add('active');
+  if(tab==='stats') renderStats();
+  if(tab==='home') updateHomeScore();
+}
+
+/* ── HABITS ── */
+function renderHabits(){
+  const list = document.getElementById('habit-list');
+  const done = habits.filter(h=>h.done).length;
+  const total = habits.length;
+  const pct = total?Math.round((done/total)*100):0;
+  const best = total?Math.max(...habits.map(h=>h.streak)):0;
+  document.getElementById('done-count').textContent = done+'/'+total;
+  document.getElementById('best-streak').textContent = best+'d';
+  document.getElementById('completion-pct').textContent = pct+'%';
+  document.getElementById('home-habits').textContent = done+'/'+total;
+  completionHistory[completionHistory.length-1] = pct;
+  if(!habits.length){list.innerHTML='<div class="empty">No habits yet — add one below</div>';return;}
+  list.innerHTML = habits.map((h,i)=>`
+    <div class="habit-item">
+      <button class="check-btn ${h.done?'done':''}" onclick="toggleHabit(${i})" aria-label="Toggle ${h.name}">
+        ${h.done?'✓':''}
+      </button>
+      <div class="habit-info">
+        <div class="habit-name ${h.done?'done':''}">${CAT_ICONS[h.category]||'📌'} ${h.name}</div>
+        <div class="habit-meta">${h.category.charAt(0).toUpperCase()+h.category.slice(1)}</div>
+      </div>
+      <span class="streak-badge ${h.streak>=7?'hot':''}">${h.streak>=7?'🔥':''} ${h.streak}d</span>
+      <button class="icon-btn" onclick="deleteHabit(${i})" aria-label="Delete">×</button>
+    </div>
+  `).join('');
+  updateHomeScore();
+}
+
+function toggleHabit(i){
+  habits[i].done=!habits[i].done;
+  if(habits[i].done) habits[i].streak++;
+  else if(habits[i].streak>0) habits[i].streak--;
+  renderHabits();
+}
+function deleteHabit(i){habits.splice(i,1);renderHabits();}
+function addHabit(){
+  const input=document.getElementById('new-habit');
+  const cat=document.getElementById('habit-category').value;
+  if(!input.value.trim()) return;
+  habits.push({name:input.value.trim(),done:false,streak:0,category:cat});
+  input.value='';
+  renderHabits();
+}
+
+/* ── SLEEP ── */
+function calcDuration(){
+  const bed=document.getElementById('bedtime').value;
+  const wake=document.getElementById('waketime').value;
+  if(!bed||!wake) return 8;
+  const [bh,bm]=bed.split(':').map(Number);
+  const [wh,wm]=wake.split(':').map(Number);
+  let mins=(wh*60+wm)-(bh*60+bm);
+  if(mins<0) mins+=1440;
+  return mins/60;
+}
+function updateSleepBar(){
+  const hrs=calcDuration();
+  const pct=Math.min(Math.round((hrs/9)*100),100);
+  const bar=document.getElementById('sleep-bar');
+  bar.style.width=pct+'%';
+  bar.className='bar-fill'+(hrs<6?' bad':hrs<7?' warn':'');
+  const h=Math.floor(hrs),m=Math.round((hrs-h)*60);
+  document.getElementById('duration-label').textContent=h+'h '+(m<10?'0':'')+m+'m';
+}
+function setRating(btn,val){
+  document.querySelectorAll('.rating-btn').forEach(b=>b.classList.remove('selected'));
+  btn.classList.add('selected');
+  selectedRating=val;
+}
+function logSleep(){
+  const hrs=calcDuration();
+  const ratings=['','Poor','Okay','Good','Great'];
+  const colors=['','#ff4d6a','#ffb830','#00e5a0','#00e5a0'];
+  const now=new Date();
+  const label=now.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});
+  sleepLogs.unshift({date:label,hours:hrs,rating:ratings[selectedRating],color:colors[selectedRating],quality:selectedRating});
+  document.getElementById('last-sleep').textContent=hrs.toFixed(1)+'h';
+  document.getElementById('home-sleep').textContent=hrs.toFixed(1)+'h';
+  const avg=sleepLogs.reduce((a,b)=>a+b.hours,0)/sleepLogs.length;
+  document.getElementById('avg-sleep').textContent=avg.toFixed(1)+'h';
+  const score=Math.min(Math.round((hrs/8)*75+(selectedRating/4)*25),100);
+  document.getElementById('sleep-score').textContent=score;
+  renderSleepHistory();
+  updateRecoveryDebt();
+  updateHomeScore();
+}
+function renderSleepHistory(){
+  const el=document.getElementById('sleep-history');
+  if(!sleepLogs.length){el.innerHTML='<div class="empty">No sleep logged yet</div>';return;}
+  el.innerHTML=sleepLogs.slice(0,7).map(l=>`
+    <div class="sleep-log-item">
+      <span><span class="sleep-dot" style="background:${l.color}"></span>${l.date}</span>
+      <span style="font-weight:600">${l.hours.toFixed(1)}h</span>
+      <span style="color:${l.color};font-size:12px;font-weight:600">${l.rating}</span>
+    </div>
+  `).join('');
+}
+
+/* ── TASKS ── */
+function addTask(){
+  const input=document.getElementById('new-task');
+  const time=document.getElementById('task-time').value;
+  if(!input.value.trim()) return;
+  tasks.push({text:input.value.trim(),time,done:false});
+  input.value='';
+  renderTasks();
+}
+function toggleTask(i){tasks[i].done=!tasks[i].done;renderTasks();}
+function deleteTask(i){tasks.splice(i,1);renderTasks();}
+function renderTasks(){
+  const el=document.getElementById('task-list');
+  if(!tasks.length){el.innerHTML='<div class="empty">No tasks yet — add one below</div>';return;}
+  const sorted=[...tasks].map((t,i)=>({...t,i})).sort((a,b)=>a.time.localeCompare(b.time));
+  el.innerHTML=sorted.map(t=>`
+    <div class="task-item">
+      <button class="task-check ${t.done?'done':''}" onclick="toggleTask(${t.i})" aria-label="Toggle task">${t.done?'✓':''}</button>
+      <span class="task-text ${t.done?'done':''}">${t.text}</span>
+      <span class="task-time">${t.time}</span>
+      <button class="icon-btn" onclick="deleteTask(${t.i})" aria-label="Delete">×</button>
+    </div>
+  `).join('');
+}
+
+/* ── EVENTS (EXAM/GAME MODE) ── */
+function addEvent(){
+  const name=document.getElementById('event-name').value.trim();
+  const type=document.getElementById('event-type').value;
+  const date=document.getElementById('event-date').value;
+  if(!name||!date) return;
+  events.push({name,type,date});
+  events.sort((a,b)=>new Date(a.date)-new Date(b.date));
+  document.getElementById('event-name').value='';
+  document.getElementById('event-date').value='';
+  renderEvents();
+  renderHomeEvent();
+}
+
+function daysUntil(dateStr){
+  const now=new Date(); now.setHours(0,0,0,0);
+  const target=new Date(dateStr); target.setHours(0,0,0,0);
+  return Math.round((target-now)/(1000*60*60*24));
+}
+
+function getPrepPlan(type,days){
+  if(type==='exam'){
+    if(days>=14) return [
+      {day:'Now',text:'Start reviewing all topics. Create a study schedule and stick to it.'},
+      {day:`Day ${days-7}`,text:'Focus on weak areas. Do practice questions daily.'},
+      {day:`Day ${days-3}`,text:'Light revision only. Sleep 8h+. No new topics.'},
+      {day:`Day ${days-1}`,text:'Rest day. Sleep early, eat well, lay out everything you need.'},
+      {day:'Exam day',text:'Light breakfast, arrive early, breathe. Trust your preparation.'},
+    ];
+    return [
+      {day:'Now',text:'Prioritise the most high-value topics. Focus only on these.'},
+      {day:`Day ${Math.max(days-2,1)}`,text:'Do practice questions under timed conditions.'},
+      {day:`Day ${days-1}`,text:'Sleep 8h+. No late night cramming — rest beats revision.'},
+      {day:'Exam day',text:'Light breakfast, calm mindset. You\'ve done the work.'},
+    ];
+  }
+  if(type==='game'){
+    if(days>=7) return [
+      {day:'Now',text:'Full training load. Focus on team tactics and individual skills.'},
+      {day:`Day ${days-4}`,text:'Reduce training intensity by 20%. Focus on quality not quantity.'},
+      {day:`Day ${days-2}`,text:'Light session only. Visualise your performance.'},
+      {day:`Day ${days-1}`,text:'Rest day. Sleep 9h. Hydrate well and prepare your kit.'},
+      {day:'Game day',text:'Light warm up, eat 3h before. Get in the zone.'},
+    ];
+    return [
+      {day:'Now',text:'Reduce training intensity. Focus on mental preparation.'},
+      {day:`Day ${Math.max(days-1,1)}`,text:'Sleep 8h+. Light movement only. Stay hydrated.'},
+      {day:'Game day',text:'Trust your training. Warm up well and back yourself.'},
+    ];
+  }
+  return [{day:'Now',text:'Prepare and plan for your upcoming event.'},{day:'Event day',text:'Show up ready.'}];
+}
+
+function renderEvents(){
+  const el=document.getElementById('event-list');
+  const future=events.filter(e=>daysUntil(e.date)>=0);
+  if(!future.length){el.innerHTML='<div class="card"><div class="empty">No upcoming events — add one above</div></div>';renderHomeEvent();return;}
+  el.innerHTML=future.map((ev,i)=>{
+    const d=daysUntil(ev.date);
+    const typeLabel={exam:'📝 Exam',game:'🏆 Game',training:'🏃 Training',other:'📅 Event'}[ev.type]||'📅 Event';
+    const badgeClass={exam:'badge-exam',game:'badge-game',training:'badge-game',other:'badge-exam'}[ev.type]||'badge-exam';
+    const plan=getPrepPlan(ev.type,d);
+    return `
+      <div class="event-card">
+        <div class="event-header">
+          <div>
+            <div class="event-name">${ev.name}</div>
+            <div style="margin-top:4px"><span class="event-type-badge ${badgeClass}">${typeLabel}</span></div>
+          </div>
+          <div style="text-align:right">
+            <div class="countdown">${d}</div>
+            <div class="countdown-label">${d===1?'day':'days'} away</div>
+            <button class="icon-btn" onclick="deleteEvent(${i})" style="margin-top:4px">×</button>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div style="font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px">Prep plan</div>
+        <div class="prep-steps">
+          ${plan.map(p=>`<div class="prep-step"><span class="step-day">${p.day}</span><span class="step-text">${p.text}</span></div>`).join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+  renderHomeEvent();
+}
+
+function deleteEvent(i){
+  events.splice(i,1);
+  renderEvents();
+}
+
+function renderHomeEvent(){
+  const wrap=document.getElementById('home-event-wrap');
+  const future=events.filter(e=>daysUntil(e.date)>=0);
+  if(!future.length){wrap.innerHTML='';return;}
+  const ev=future[0];
+  const d=daysUntil(ev.date);
+  const badgeClass={exam:'badge-exam',game:'badge-game',training:'badge-game',other:'badge-exam'}[ev.type]||'badge-exam';
+  wrap.innerHTML=`
+    <div class="card" style="border-color:var(--purple)">
+      <div class="card-title">Next event</div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div style="font-size:17px;font-weight:700">${ev.name}</div>
+          <span class="event-type-badge ${badgeClass}" style="margin-top:4px;display:inline-block">${ev.type.charAt(0).toUpperCase()+ev.type.slice(1)}</span>
+        </div>
+        <div style="text-align:right">
+          <div class="countdown">${d}</div>
+          <div class="countdown-label">${d===1?'day':'days'}</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* ── RECOVERY DEBT ── */
+function updateRecoveryDebt(){
+  let debt=0;
+  const recentSleep=sleepLogs.slice(0,7);
+  recentSleep.forEach(s=>{
+    if(s.hours<6) debt+=20;
+    else if(s.hours<7) debt+=10;
+    else if(s.hours>=8) debt=Math.max(0,debt-5);
+    if(s.quality<2) debt+=10;
+    else if(s.quality===4) debt=Math.max(0,debt-5);
+  });
+  const done=habits.filter(h=>h.done).length;
+  const total=habits.length;
+  if(total>0){
+    const pct=done/total;
+    if(pct<0.3) debt+=15;
+    else if(pct>=0.8) debt=Math.max(0,debt-10);
+  }
+  debt=Math.min(100,Math.max(0,Math.round(debt)));
+  const bar=document.getElementById('debt-bar');
+  bar.style.width=debt+'%';
+  bar.style.background=debt<30?'var(--green)':debt<60?'var(--amber)':'var(--red)';
+  document.getElementById('debt-pct').textContent=debt+'%';
+  document.getElementById('home-recovery').textContent=debt+'%';
+  let label,advice;
+  if(debt<30){label='Ready to perform';advice='Your recovery looks great. You\'re primed to perform at your best — take on a hard session or study block today.';}
+  else if(debt<60){label='Moderate debt';advice='Your body and mind need some care. Prioritise sleep tonight and reduce training intensity. Aim for 8h sleep and complete your essential habits only.';}
+  else{label='High debt — rest needed';advice='You\'re overloaded. Take an easy day — light activity only, no intense training, no all-nighters. One good night of sleep will cut this significantly.';}
+  document.getElementById('debt-label').textContent=label;
+  document.getElementById('debt-advice').textContent=advice;
+}
+
+/* ── PERFORMANCE SCORE ── */
+function updateHomeScore(){
+  const done=habits.filter(h=>h.done).length;
+  const total=habits.length;
+  const habitScore=total?Math.round((done/total)*40):0;
+  const lastSleep=sleepLogs[0];
+  const sleepScore=lastSleep?Math.min(Math.round((lastSleep.hours/8)*40+(lastSleep.quality/4)*20),60):0;
+  const score=Math.min(habitScore+sleepScore,100);
+  const num=document.getElementById('score-num');
+  const title=document.getElementById('score-title');
+  const sub=document.getElementById('score-sub');
+
+  if(!total&&!lastSleep){num.textContent='—';title.textContent='No data yet';sub.textContent='Log your habits and sleep to calculate your daily performance score.';drawRing(0,'#333');return;}
+
+  num.textContent=score;
+  drawRing(score,score>=80?'#00e5a0':score>=50?'#ffb830':'#ff4d6a');
+  if(score>=80){title.textContent='Peak condition 🔥';sub.textContent='You\'re operating at a high level. Excellent sleep and strong habit completion. Push hard today.';}
+  else if(score>=60){title.textContent='Good form';sub.textContent='Solid performance foundation. A bit more sleep or one more habit completed will get you to peak.';}
+  else if(score>=40){title.textContent='Room to improve';sub.textContent='Focus on your sleep quality tonight and try to complete at least one more habit today.';}
+  else{title.textContent='Recovery day';sub.textContent='Your score is low. Prioritise rest, hydration and your most important habit only.';}
+}
+
+function drawRing(score,color){
+  const canvas=document.getElementById('score-ring-canvas');
+  const ctx=canvas.getContext('2d');
+  const cx=45,cy=45,r=38,lw=7;
+  ctx.clearRect(0,0,90,90);
+  ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI/2,Math.PI*2*1.5);ctx.strokeStyle='#252533';ctx.lineWidth=lw;ctx.stroke();
+  if(score>0){
+    ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*(score/100));
+    ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.lineCap='round';ctx.stroke();
+  }
+}
+
+/* ── STATS ── */
+function renderStats(){
+  render1PercentReport();
+  renderPeakFormula();
+  renderCharts();
+}
+
+function render1PercentReport(){
+  const wrap=document.getElementById('report-wrap');
+  const now=new Date();
+  const weekLabel='Week of '+now.toLocaleDateString('en-AU',{day:'numeric',month:'short'});
+  let insight='',detail='',impact='';
+
+  const avgSleep=sleepLogs.length?sleepLogs.slice(0,7).reduce((a,b)=>a+b.hours,0)/Math.min(sleepLogs.length,7):null;
+  const done=habits.filter(h=>h.done).length;
+  const total=habits.length;
+  const pct=total?Math.round((done/total)*100):0;
+  const streaks=habits.map(h=>h.streak);
+  const lowestStreak=streaks.length?habits[streaks.indexOf(Math.min(...streaks))]:null;
+  const highestStreak=streaks.length?habits[streaks.indexOf(Math.max(...streaks))]:null;
+
+  if(avgSleep!==null&&avgSleep<7){
+    insight='Going to bed 30 minutes earlier is your highest-leverage change this week.';
+    detail=`Your average sleep is ${avgSleep.toFixed(1)}h — below the 8h that consistently predicts your best performance days. A 30-minute earlier bedtime requires no willpower, just a phone alarm to remind you.`;
+    impact='Estimated +12 performance score points';
+  } else if(lowestStreak&&lowestStreak.streak<3){
+    insight=`Locking in "${lowestStreak.name}" for 3 consecutive days will compound into your biggest habit gain.`;
+    detail=`Your other habits are building momentum but this one keeps resetting. Attach it to something you already do every day — right after a meal, training, or your morning routine.`;
+    impact='Estimated +8 streak days within 2 weeks';
+  } else if(pct<70&&total>0){
+    insight='Reducing to your top 2 habits will paradoxically increase your total completions.';
+    detail=`You\'re completing ${pct}% of your habits — spreading focus across too many at once leads to none getting done consistently. Pick 2 non-negotiables and do those every day for 2 weeks before adding more.`;
+    impact='Estimated +25% weekly completion rate';
+  } else if(highestStreak&&highestStreak.streak>=7){
+    insight=`Build on your "${highestStreak.name}" streak by adding one harder version of this habit.`;
+    detail=`A ${highestStreak.streak}-day streak shows this habit is locked in. Progressive overload applies to habits too — slightly increase the challenge to keep getting better.`;
+    impact='Estimated +15% long-term retention';
+  } else {
+    insight='Start by logging 3 consecutive days of data to unlock your personalised 1% insight.';
+    detail='Peak analyses your sleep, habit completion and streaks to identify the single highest-impact change for your situation specifically — not generic advice.';
+    impact='Unlock after 3 days of logging';
+  }
+
+  wrap.innerHTML=`
+    <div class="report-card">
+      <div class="report-week">1% Report — ${weekLabel}</div>
+      <div class="report-insight">${insight}</div>
+      <div class="report-detail">${detail}</div>
+      <span class="report-impact">${impact}</span>
+    </div>
+  `;
+}
+
+function renderPeakFormula(){
+  const el=document.getElementById('peak-formula');
+  if(sleepLogs.length<2){el.innerHTML='<div class="empty">Log at least 3 days of habits and sleep to unlock your peak formula.</div>';return;}
+
+  const avgSleep=sleepLogs.reduce((a,b)=>a+b.hours,0)/sleepLogs.length;
+  const avgQuality=sleepLogs.reduce((a,b)=>a+b.quality,0)/sleepLogs.length;
+  const done=habits.filter(h=>h.done).length;
+  const total=habits.length;
+  const pct=total?Math.round((done/total)*100):0;
+  const topStreak=habits.length?Math.max(...habits.map(h=>h.streak)):0;
+
+  const rows=[
+    {icon:'💤',bg:'var(--blue-dim)',label:'Optimal sleep',val:avgSleep.toFixed(1)+'h target',impact:avgSleep>=8?'High impact':'Needs work',impactColor:avgSleep>=8?'var(--green)':'var(--amber)',impactBg:avgSleep>=8?'var(--green-dim)':'var(--amber-dim)'},
+    {icon:'✅',bg:'var(--green-dim)',label:'Habit completion',val:pct+'% today',impact:pct>=80?'On track':'Build consistency',impactColor:pct>=80?'var(--green)':'var(--amber)',impactBg:pct>=80?'var(--green-dim)':'var(--amber-dim)'},
+    {icon:'🔥',bg:'var(--red-dim)',label:'Best streak',val:topStreak+' days',impact:topStreak>=7?'Strong momentum':'Keep going',impactColor:topStreak>=7?'var(--green)':'var(--text2)',impactBg:topStreak>=7?'var(--green-dim)':'var(--surface3)'},
+    {icon:'😴',bg:'var(--amber-dim)',label:'Sleep quality',val:['','Poor','Okay','Good','Great'][Math.round(avgQuality)]||'—',impact:avgQuality>=3?'Optimal':'Improve routine',impactColor:avgQuality>=3?'var(--green)':'var(--amber)',impactBg:avgQuality>=3?'var(--green-dim)':'var(--amber-dim)'},
+  ];
+
+  el.innerHTML=rows.map(r=>`
+    <div class="formula-row">
+      <div class="formula-icon" style="background:${r.bg}">${r.icon}</div>
+      <div class="formula-info">
+        <div class="formula-label">${r.label}</div>
+        <div class="formula-val">${r.val}</div>
+      </div>
+      <span class="formula-impact" style="background:${r.impactBg};color:${r.impactColor}">${r.impact}</span>
+    </div>
+  `).join('');
+}
+
+function renderCharts(){
+  const now=new Date();
+  const labels=Array(7).fill(0).map((_,i)=>{const d=new Date(now);d.setDate(d.getDate()-(6-i));return DAYS[d.getDay()];});
+  const textColor='#5a5a70';
+  const gridColor='rgba(255,255,255,0.05)';
+
+  const defaults={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{
+    y:{ticks:{color:textColor},grid:{color:gridColor},border:{color:'transparent'}},
+    x:{ticks:{color:textColor},grid:{display:false},border:{color:'transparent'}}
+  }};
+
+  if(charts.completion) charts.completion.destroy();
+  charts.completion=new Chart(document.getElementById('completion-chart'),{
+    type:'bar',
+    data:{labels,datasets:[{label:'%',data:completionHistory.map(v=>v??0),
+      backgroundColor:completionHistory.map(v=>v===null?'#252533':v>=80?'#00e5a0':v>=50?'#ffb830':'#ff4d6a'),
+      borderRadius:6,borderSkipped:false}]},
+    options:{...defaults,scales:{...defaults.scales,y:{...defaults.scales.y,min:0,max:100,ticks:{color:textColor,callback:v=>v+'%'}}}}
+  });
+
+  if(charts.streak) charts.streak.destroy();
+  const sd=habits.length?habits:[{name:'No habits',streak:0}];
+  charts.streak=new Chart(document.getElementById('streak-chart'),{
+    type:'bar',
+    data:{labels:sd.map(h=>h.name.length>16?h.name.slice(0,14)+'…':h.name),
+      datasets:[{label:'days',data:sd.map(h=>h.streak),
+        backgroundColor:sd.map(h=>h.streak>=14?'#ff4d6a':h.streak>=7?'#ffb830':'#7c6fff'),
+        borderRadius:6,borderSkipped:false}]},
+    options:{...defaults,indexAxis:'y',scales:{...defaults.scales,x:{...defaults.scales.x,ticks:{color:textColor,callback:v=>v+'d'}}}}
+  });
+
+  const sleepData=Array(7).fill(null);
+  sleepLogs.slice(0,7).forEach((s,i)=>{if(i<7)sleepData[6-i]=s.hours;});
+  if(charts.sleep) charts.sleep.destroy();
+  charts.sleep=new Chart(document.getElementById('sleep-chart'),{
+    type:'line',
+    data:{labels,datasets:[{label:'hours',data:sleepData,
+      borderColor:'#7c6fff',backgroundColor:'rgba(124,111,255,0.1)',
+      pointBackgroundColor:sleepData.map(v=>v===null?'transparent':v>=8?'#00e5a0':v>=7?'#ffb830':'#ff4d6a'),
+      pointRadius:5,tension:0.3,fill:true,spanGaps:true}]},
+    options:{...defaults,scales:{...defaults.scales,y:{...defaults.scales.y,min:0,max:12,ticks:{color:textColor,callback:v=>v+'h'}}}}
+  });
+}
+
+document.getElementById('bedtime').addEventListener('input',updateSleepBar);
+document.getElementById('waketime').addEventListener('input',updateSleepBar);
+document.getElementById('new-habit').addEventListener('keydown',e=>{if(e.key==='Enter')addHabit();});
+document.getElementById('new-task').addEventListener('keydown',e=>{if(e.key==='Enter')addTask();});
+
+drawRing(0,'#252533');
+init();
+</script>
+</body>
+</html>
